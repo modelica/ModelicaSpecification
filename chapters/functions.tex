@@ -2971,8 +2971,10 @@ Within Modelica this memory is defined as instance of the predefined class {\lst
   Classes derived from {\lstinline!ExternalObject!} can neither be used in an {\lstinline!extends!}-clause nor in a short class definition.
 \item
   Only the constructor may return external objects and an external object can only be bound in component declarations and neither modified later nor assigned to.
+  Furthermore, alias definitions and alias equations, as well as alias equations in initial equation and initial algorithm sections are allowed.
   \begin{nonnormative}
   It follows that a function cannot return a component containing an external object, since only the constructor may return an external object and the constructor exactly returns the external object.
+  However, propagating an external object via connections is allowed (see example below).
   \end{nonnormative}
 \item
   External functions may be defined which operate on the internal memory of an {\lstinline!ExternalObject!}.
@@ -3050,5 +3052,32 @@ double interpolateMyTable(void* object, double u) {
   // Interpolate using "table" data (compute y)
   return y;
 }
+\end{lstlisting}
+
+An external object may be propagated through connections, as shown in the following example:
+\begin{lstlisting}[language=modelica]
+class ManifoldObject
+    function constructor ....
+    function destructor ...
+end ManifoldObject;
+
+model MyModel1  // generating a Manifold external objects and providing it as an output
+   ManifoldObject mesh = ManifoldObject("cylinder", ...);
+   output ManifoldObject outMesh = mesh;
+end MyModel1
+
+model MyModel2  // receiving Manifold external objects
+   parameter ManifoldObject mesh(fixed=false);  // = MyModel1.mesh1
+   input ManifoldObject inMesh;
+initial equation
+   mesh = inMesh;
+end MyModel2;
+
+model MyModel
+   MyModel1 model1;
+   MyModel2 model2;
+equation
+   model2.inMesh = model1.outMesh;
+end MyModel;
 \end{lstlisting}
 \end{example}
