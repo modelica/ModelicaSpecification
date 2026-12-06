@@ -47,12 +47,38 @@ The syntactic form of annotations, \productionref{annotation-clause}, uses the g
 However, the semantic restrictions below bring additional structure which simplifies the interpretation.
 
 Within an annotation, the \productionref{element-modification} in the grammar must have \productionref{name} in the form of \lexicalunitref{IDENT}.
+Except where explicitly stated, the \lexicalunitref{IDENT} must be unique within the \productionref{class-modification}.
 
 \begin{example}
 The following annotation is illegal due to the malformed \productionref{element-modification}:
 \begin{lstlisting}[language=modelica]
 annotation(experiment.StopTime = 2.0);
 \end{lstlisting}
+\end{example}
+
+\begin{example}
+Illegal repeated \lstinline!experiment!:
+\begin{lstlisting}[language=modelica]
+annotation(
+  experiment(StartTime = 1.0),
+  experiment(StopTime = 2.0)
+);
+\end{lstlisting}
+To make it valid, place \lstinline!StartTime! and \lstinline!StopTime! in a single \lstinline!experiment!:
+\begin{lstlisting}[language=modelica]
+annotation(
+  experiment(StartTime = 1.0, StopTime = 2.0)
+);
+\end{lstlisting}
+
+Illegal repeated \lstinline!StopTime!:
+\begin{lstlisting}[language=modelica]
+annotation(
+  experiment(StopTime = 1.0, StopTime = 2.0)
+);
+\end{lstlisting}
+
+For an example of an exception to the rule, see \lstinline!derivative! in \cref{modelica:derivative}.
 \end{example}
 
 Except where explicitly stated, the following constructs shall not be used in annotations:
@@ -2192,7 +2218,8 @@ package-versions :
    | "{" PACKAGE-VERSION { "," PACKAGE-VERSION } "}"
 \end{lstlisting}\end{synopsis}
 \begin{semantics}
-Allowed for class annotations of top-level classes.
+Allowed for class annotations of top-level classes, and \lstinline!noneFromVersion! and \lstinline!from! may be used several times within the same \lstinline!conversion! annotation (an exception to the general rule in \cref{semantic-restrictions-of-annotation-syntax}).
+
 \lstinline!conversion(noneFromVersion = $\mathit{fromVersion}$)!\annotationindex{noneFromVersion} defines that models and packages using the $\mathit{fromVersion}$ can be upgraded to the $\mathit{currentVersion}$ of the current class without any changes.
 
 \lstinline!conversion(from(version = $\mathit{fromVersions}$, to = $\mathit{toVersion}$, $\mathit{conversionRules}$))! defines that models and packages using any of the $\mathit{fromVersions}$ can be upgraded to the $\mathit{toVersion}$ (if the $\mathit{toVersion}$ is omitted, this is the $\mathit{currentVersion}$) of the current class by applying the $\mathit{conversionRules}$.
