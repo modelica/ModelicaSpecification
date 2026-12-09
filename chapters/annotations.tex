@@ -2659,6 +2659,8 @@ If a class is encrypted and no \lstinline!Protection! annotation is provided, th
 The \lstinline!access! annotation holds for the respective class and all classes that are hierarchically on a lower level, unless overridden by a \lstinline!Protection! annotation with \lstinline!access!.
 Overriding \lstinline!access=Access.hide! or \lstinline!access=Access.packageDuplicate! has no effect.
 
+When it is stated that an element can be accessed \emph{without specifying any qualifiers} it means that the entire declaration including description, modifiers, and annotation is visible.
+
 \begin{example}
 If the annotation is given on the top level of a package and at no other class in this package, then the \lstinline!access! annotation holds for all classes in this package.
 \end{example}
@@ -2673,8 +2675,10 @@ The items of the \fmtannotationindex{Access} enumeration have the following mean
   Do not show the class anywhere (it is not possible to inspect any part of the class).
 \item
   \lstinline!Access.icon!\\
-  The class can be instantiated and public parameter, constant, input, output variables as well as public connectors can be accessed, as well as the \lstinline!Icon! annotation, as defined in \cref{annotations-for-graphical-objects} (the declared information of these elements can be shown).
+  The class can be instantiated and public parameter, constant, input, output variables as well as visible public connectors, and public replaceable elements can be accessed, as well as the \lstinline!Icon! annotation, as defined in \cref{annotations-for-graphical-objects} (the declared information of these elements can be shown).
   Additionally, the class name and its description text can be accessed.
+  Visible connectors mean that they have a \lstinline!Placement! annotation where \lstinline!iconVisible=true! (the default).
+  It is recommended to make other components \lstinline!protected! to ensure that they cannot be accessed.
 \item
   \lstinline!Access.documentation!\\
   Same as \lstinline!Access.icon! and additionally the \lstinline!Documentation! annotation (as defined in \cref{annotations-for-documentation}) can be accessed.
@@ -2697,9 +2701,74 @@ The items of the \fmtannotationindex{Access} enumeration have the following mean
   Same as \lstinline!Access.packageText! and additionally the class, or part of the class, can be copied.
 \end{enumerate}
 \end{semantics}
+Note that the protection against copying classes provided by \lstinline!Access.nonPackageText! and \lstinline!Access.packageText! is limited, and is viewed as a quality of implementation.
 \end{annotationdefinition*}
 
 \begin{example}
+A basic example:
+\begin{lstlisting}[language=modelica]
+package Pack
+   model Hide "Hide Name"
+      parameter Real q3=2 "q text";
+    protected
+      parameter Real q4=4 "...";
+      annotation(access=Access.hide);
+   end Hide;
+   model Icon "Icon Name"
+      parameter Real q=2 "q text";
+      Pack.Text text(q=q) "T2" annotation(...);
+      Pack.Hide hide "hide" annotation(...);
+    protected
+      parameter Real q2=4 "...";
+      annotation(access=Access.icon);
+   end Icon;
+
+   model Diagram "Diagram Name"
+      parameter Real q=5 "q text";
+      Pack.Icon icon(q=q) "In Diagram" annotation(...);
+      Pack.Text text(q=q) "T1" annotation(...);
+      annotation(access=Access.diagram);
+   end Diagram;
+
+   model Text "Text"
+     parameter Real q=2 "q text";
+   protected
+     Real z "State";
+   equation
+     der(z)=q;
+     annotation(access=Access.nonPackageText);
+   end Text;
+end Pack;
+\end{lstlisting}
+In this case \lstinline!Pack! should show that it has classes \lstinline!Icon!, \lstinline!Diagram!, and \lstinline!Text! (the class \lstinline!Hide! is hidden).
+
+For \lstinline!Pack.Icon! the following is visible:
+\begin{itemize}
+\item The class name, \lstinline!Icon!, and description "Icon Name".
+\item The parameter \lstinline!q! with its description "q text" and value 2.
+\end{itemize}
+
+For \lstinline!Pack.Diagram! the following is visible:
+\begin{itemize}
+\item The class name, \lstinline!Diagram!, and description "Diagram Name".
+\item The component \lstinline!icon! with its name, description "In Diagram", modifier \lstinline!q=q!, and graphical annotation.
+\item The component \lstinline!text! with its name, description "T1", modifier \lstinline!q=q!, and graphical annotation.
+\item The parameter \lstinline!q! with its description "q text" and value 5.
+\end{itemize}
+
+For \lstinline!Pack.Text! everything is visible:
+\begin{itemize}
+\item The class name, \lstinline!Text!, and description "Text".
+\item The parameter \lstinline!q! with its description "q text" and value 2.
+\item The protected variable \lstinline!z! with its description "State".
+\item The equation \lstinline!der(z)=q;!
+\end{itemize}
+
+Note in particular that the similarly named components \lstinline!text! in \lstinline!Diagram! and \lstinline!Icon! have different visibility.
+\end{example}
+
+\begin{example}
+As stated classes should not use other classes in ways that contradict the protection.
 For instance, a class with \lstinline!Access.hide! should not be used in the diagram layer of a class with \lstinline!Access.diagram!, and there should not be hyperlinks to classes with \lstinline!Access.icon! (from classes with visible documentation).
 
 Consider the following invalid use of a class with \lstinline!Access.hide!:
