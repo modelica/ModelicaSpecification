@@ -1,0 +1,90 @@
+# Publishes the specification built by test.yml to
+# https://specification.modelica.org (replaces the upload and index stages of
+# .CI/Jenkinsfile).
+#
+# Runs after a successful Test run for a push to master, maint/** or a tag, and
+# publishes that run's artifacts to specification.modelica.org/<branch or tag>
+# in the repository modelica/specification.modelica.org. For master it also
+# regenerates the landing page from README.md. Pull requests are never
+# published.
+#
+# Note: workflow_run always uses this file from the default branch (master),
+# also when the Test run was for a maint/** branch or a tag.
+#
+# Setup:
+#   secret   SPECIFICATION_SITE_DEPLOY_KEY  private SSH key; the public part is a
+#                                           deploy key with write access on
+#                                           modelica/specification.modelica.org
+#   variable PUBLISH_SPECIFICATION = true   turns publishing on, so that this
+#                                           workflow and Jenkins can run side by
+#                                           side until the switch-over
+
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [Test]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read # download artifacts of the Test run
+
+# One publish per branch or tag at a time. Publishes of different branches
+# may overlap; .CI/publish.sh handles that.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_branch }}
+
+jobs:
+  publish:
+    if: >-
+      vars.PUBLISH_SPECIFICATION == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      # Branch or tag name of the Test run, e.g. master, maint/3.7 or v3.7
+      TARGET: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      # The publish script comes from master. The landing page is only built
+      # for master, from README.md of the commit that was tested.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_sha || '' }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: modelica/specification.modelica.org
+          ssh-key: ${{ secrets.SPECIFICATION_SITE_DEPLOY_KEY }}
+          path: site-repo
+          fetch-depth: 1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: artifacts
+
+      - name: Unpack build
+        run: |
+          mkdir site-build
+          tar xzf artifacts/MLS-html/MLS.tar.gz -C site-build
+          cp artifacts/MLS-pdf/MLS.pdf site-build/
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: env.TARGET == 'master'
+        with:
+          python-version: '3.x'
+
+      - name: Generate landing page
+        if: env.TARGET == 'master'
+        run: |
+          pip install markdown
+          python3 .CI/index.py   # reads README.md, writes index.html
+
+      - name: Publish to specification.modelica.org/${{ env.TARGET }}
+        run: |
+          landing=
+          if [ -f index.html ]; then landing=index.html; fi
+          .CI/publish.sh site-repo site-build "$TARGET" $landing
