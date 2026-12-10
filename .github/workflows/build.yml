@@ -56,6 +56,7 @@ jobs:
 
   html:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,10 +73,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             latexml texlive-latex-extra texlive-fonts-recommended
 
+      # LaTeXML 0.8.8 sometimes segfaults or hangs while Perl cleans up at
+      # exit, after all output is written. latexml_run makes it exit right
+      # after the script ends, with the script's exit code.
       - name: Build HTML
         run: |
-          latexml MLS.tex --includestyles --path=media --dest MLS.xml
-          latexmlpost MLS.xml -format html -pmml --splitat=chapter --splitnaming=labelrelative --navigationtoc=context --css=css/MLS.css --css=css/MLS-navbar-left.css --dest index.html
+          latexml_run() {
+            perl -MPOSIX -e '$0 = shift; END { close STDOUT; close STDERR; POSIX::_exit($?) } do $0; die $@ if $@;' \
+              "$(command -v "$1")" "${@:2}"
+          }
+          latexml_run latexml MLS.tex --includestyles --path=media --dest MLS.xml
+          latexml_run latexmlpost MLS.xml -format html -pmml --splitat=chapter --splitnaming=labelrelative --navigationtoc=context --css=css/MLS.css --css=css/MLS-navbar-left.css --dest index.html
           .scripts/patch-viewport.sh
           .scripts/patch-body-ios-hover.sh
 
