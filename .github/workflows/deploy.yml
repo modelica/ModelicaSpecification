@@ -1,0 +1,69 @@
+# Publishes https://specification.modelica.org with GitHub Pages.
+#
+# Puts together all versions stored by publish.yml in the release "site" and
+# the landing page generated from README.md on master, and deploys them.
+# Started by publish.yml after it stored a version, or manually.
+
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Each run publishes all stored versions, so a queued run can replace an older
+# queued one. A running deployment is finished, not cancelled.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the stored versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download site --pattern '*.tar.gz' --dir stored
+          mkdir _site
+          for f in stored/*.tar.gz; do
+            echo "$f"
+            tar xzf "$f" -C _site
+          done
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+
+      - name: Generate landing page
+        run: |
+          pip install -r .CI/requirements.txt
+          python3 .CI/index.py   # reads README.md, writes index.html
+          mv index.html _site/
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  # A separate job, as in GitHub's starter workflow: deploy-pages looks up the
+  # artifact only once, and right after a large upload the artifact list can
+  # still be empty.
+  deploy:
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
