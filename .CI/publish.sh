@@ -10,9 +10,9 @@
 #   <landing-page.html>  optional; copied to the site root as index.html
 #
 # The site repository is kept at a single commit ("Initial commit") which is
-# amended and force-pushed, as the Jenkins job did. Builds of different branches
-# may publish at the same time, so the push uses --force-with-lease and retries
-# from a fresh fetch if another build pushed in between.
+# amended and force-pushed. Builds of different branches may publish at the
+# same time, so the push uses --force-with-lease and retries from a fresh fetch
+# if another build pushed in between.
 set -euo pipefail
 
 if [ $# -lt 3 ] || [ $# -gt 4 ]; then
