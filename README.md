@@ -58,4 +58,4 @@ How to edit and generate final documents
   3. The exact commands are in the [Makefile](./Makefile)
 
 It is also possible to get a preview in the pull request.
-There will be a link to the [status check](https://test.openmodelica.org/jenkins/job/ModelicaAssociation/job/ModelicaSpecification/view/change-requests/), which checks that the documents can be generated and gives you an option to download them.
+The *Test* workflow in the pull request's checks verifies that the documents can be generated, and its summary page has the PDF (`MLS-pdf`) and HTML (`MLS-html`) for download.

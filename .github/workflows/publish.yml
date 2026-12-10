@@ -1,0 +1,121 @@
+# Builds one version of the specification and stores it for the website.
+#
+# Every published version (master, maint/*, v* tags) is kept as one asset
+# <name>.tar.gz of the GitHub release "site" in this repository, containing
+# the directory <version>/ as it appears on https://specification.modelica.org.
+# A push replaces the asset of that branch or tag and then starts deploy.yml,
+# which puts all versions together and publishes them with GitHub Pages.
+#
+# Branches can differ in how they are built (e.g. maint/3.7 adds links for old
+# chapter names), so each branch or tag is built with its own copy of this
+# workflow and build.yml. To rebuild one by hand, run this workflow on that
+# branch or tag ("Use workflow from").
+#
+# Versions that can't be built with these workflows (maint/3.4, maint/3.5,
+# maint/3.6, v3.4) are copied once from the old website repository
+# modelica/specification.modelica.org: run this workflow on master with
+# old-site-version set.
+
+name: Publish
+
+on:
+  push:
+    branches:
+      - master
+      - 'maint/**'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      old-site-version:
+        description: Copy this version (e.g. maint/3.6) from the old website instead of building
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.old-site-version || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  RELEASE: site
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.names.outputs.version }}
+      name: ${{ steps.names.outputs.name }}
+    steps:
+      - id: names
+        env:
+          VERSION: ${{ inputs.old-site-version || github.ref_name }}
+        run: |
+          if ! [[ "$VERSION" =~ ^(master|maint/[0-9A-Za-z._-]+|v[0-9A-Za-z._-]+)$ ]] || [[ "$VERSION" == *..* ]]; then
+            echo "::error::Not a publishable branch or tag: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "name=${VERSION//\//-}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    if: ${{ !inputs.old-site-version }}
+    uses: ./.github/workflows/build.yml
+    with:
+      name: site-${{ needs.prepare.outputs.name }}
+      path: ${{ needs.prepare.outputs.version }}
+
+  store:
+    needs: [prepare, build]
+    if: >-
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # upload the release asset
+      actions: write # start deploy.yml
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      NAME: ${{ needs.prepare.outputs.name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build.result == 'success'
+        with:
+          pattern: site-${{ needs.prepare.outputs.name }}-*
+          merge-multiple: true
+          path: _site
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.build.result == 'skipped'
+        with:
+          repository: modelica/specification.modelica.org
+          sparse-checkout: ${{ needs.prepare.outputs.version }}
+          path: old-site
+          persist-credentials: false
+
+      - name: Copy from the old website
+        if: needs.build.result == 'skipped'
+        run: |
+          test -d "old-site/$VERSION"
+          mkdir -p "_site/$(dirname "$VERSION")"
+          cp -a "old-site/$VERSION" "_site/$VERSION"
+
+      - name: Pack
+        run: tar czf "$NAME.tar.gz" -C _site "$VERSION"
+
+      - name: Upload to release "${{ env.RELEASE }}"
+        run: |
+          if ! gh release view "$RELEASE" > /dev/null 2>&1; then
+            gh release create "$RELEASE" --target master --prerelease --latest=false \
+              --title "Website storage" \
+              --notes "Built versions of the specification for https://specification.modelica.org, one asset per branch or tag. Maintained by .github/workflows/publish.yml; don't edit by hand."
+          fi
+          gh release upload "$RELEASE" "$NAME.tar.gz" --clobber
+
+      - name: Start deployment
+        run: gh workflow run deploy.yml --ref master
