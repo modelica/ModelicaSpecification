@@ -1,0 +1,135 @@
+# Builds the PDF and HTML of the specification. Called by test.yml and
+# publish.yml.
+#
+# Produces two artifacts, <name>-pdf and <name>-html. Inside them the files are
+# placed in the directory <path> (e.g. maint/3.7), so that the artifacts of
+# several versions can be merged into one site.
+
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build; empty for the triggering commit
+        type: string
+        default: ''
+      name:
+        description: Prefix of the artifact names
+        type: string
+        required: true
+      path:
+        description: Directory of the files inside the artifacts; empty for the top level
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  SITE_PATH: ${{ inputs.path }}
+
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Build PDF
+        uses: xu-cheng/latex-action@6549dc21effb2730855a1281407ecfcececc6c1b # 4.1.0
+        with:
+          root_file: MLS.tex
+
+      - name: Collect files
+        run: |
+          mkdir -p "_site/$SITE_PATH"
+          cp MLS.pdf "_site/$SITE_PATH/"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.name }}-pdf
+          path: _site
+          if-no-files-found: error
+
+  html:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # LaTeXML has had no release since 0.8.8 (2024), which is what both
+      # Ubuntu 24.04 and 26.04 package; their HTML output is identical.
+      # A new Ubuntu in ubuntu-latest may bring a newer LaTeXML or TeX Live
+      # and change the output. --includestyles needs the TeX packages too.
+      - name: Install LaTeXML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            latexml texlive-latex-extra texlive-fonts-recommended
+
+      - name: Build HTML
+        run: |
+          latexml MLS.tex --includestyles --path=media --dest MLS.xml
+          latexmlpost MLS.xml -format html -pmml --splitat=chapter --splitnaming=labelrelative --navigationtoc=context --css=css/MLS.css --css=css/MLS-navbar-left.css --dest index.html
+          .scripts/patch-viewport.sh
+          .scripts/patch-body-ios-hover.sh
+
+      # Keep the file names of earlier versions of the specification working.
+      - name: Add links for old file names
+        run: |
+          while read -r old new; do
+            ln -s "$new" "$old"
+          done <<'LINKS'
+          MLS.html index.html
+          Chx1.html preface.html
+          Ch2.html lexical-structure.html
+          Ch3.html operators-and-expressions.html
+          Ch4.html class-predefined-types-and-declarations.html
+          Ch5.html scoping-name-lookup-and-flattening.html
+          Ch6.html interface-or-type-relationships.html
+          Ch7.html inheritance-modification-and-redeclaration.html
+          Ch8.html equations.html
+          Ch9.html connectors-and-connections.html
+          Ch10.html arrays.html
+          Ch11.html statements-and-algorithm-sections.html
+          Ch12.html functions.html
+          Ch13.html packages.html
+          Ch14.html overloaded-operators.html
+          Ch15.html stream-connectors.html
+          Ch16.html synchronous-language-elements.html
+          Ch17.html state-machines.html
+          Ch18.html annotations.html
+          Ch19.html unit-expressions.html
+          Ch20.html the-modelica-standard-library.html
+          A2.html modelica-concrete-syntax.html
+          A3.html modelica-dae-representation.html
+          A4.html derivation-of-stream-equations.html
+          A5.html modelica-revision-history.html
+          A6.html bib.html
+          literature.html bib.html
+          LINKS
+
+      - name: Verify symbolic links work
+        run: |
+          broken=$(find . -type l -xtype l)
+          if [ -n "$broken" ]; then
+            echo "::error::Broken symbolic links:"
+            echo "$broken"
+            exit 1
+          fi
+
+      - name: Collect files
+        run: |
+          mkdir -p "_site/$SITE_PATH"
+          cp -a *.html *.css media css "_site/$SITE_PATH/"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.name }}-html
+          path: _site
+          if-no-files-found: error
