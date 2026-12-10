@@ -20,5 +20,5 @@ docker build -t modelicaspec/latexml:`date +%Y%m%d` - < Dockerfile.incremental
 docker push modelicaspec/latexml:`date +%Y%m%d`
 ```
 
-Once the docker image is updated, modify `../Jenkinsfile` to use this image.
+Once the docker image is updated, modify `../../.github/workflows/ci.yml` (and `../Jenkinsfile`, as long as it is still in use) to use this image.
 Put all of this in the same commit and see if the CI build accepts it.

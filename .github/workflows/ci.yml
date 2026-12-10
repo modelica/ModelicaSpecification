@@ -1,0 +1,142 @@
+# Replaces .CI/Jenkinsfile (OpenModelica Jenkins).
+#
+# Jobs:
+#   checks   - no trailing whitespace in the LaTeX sources
+#   build    - PDF (latexmk) and HTML (LaTeXML), uploaded as workflow artifacts
+#   publish  - pushes the result to modelica/specification.modelica.org
+#              (branches master and maint/**, and tags; never for pull requests)
+#
+# Setup needed for publish:
+#   secret   SPECIFICATION_SITE_DEPLOY_KEY  private SSH key; the public part is a
+#                                           deploy key with write access on
+#                                           modelica/specification.modelica.org
+#   variable PUBLISH_SPECIFICATION = true   turns publishing on, so that this
+#                                           workflow and Jenkins can run side by
+#                                           side until the switch-over
+
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - 'maint/**'
+    tags:
+      - '*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Jenkins: disableConcurrentBuilds(). One run per branch/PR at a time; a new
+# push to a pull request cancels its older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find files with trailing whitespace
+        run: |
+          if grep -n '[[:blank:]]$' *.tex chapters/*.tex; then
+            echo "::error::The lines above end in whitespace."
+            exit 1
+          fi
+
+  build:
+    runs-on: ubuntu-latest
+    container:
+      # Update together with .CI/latexml/Dockerfile, see .CI/latexml/README.md.
+      image: modelicaspec/latexml:20260212
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The image has no git, so checkout downloads the sources via the REST API.
+      - uses: actions/checkout@v4
+
+      - name: Build PDF
+        run: latexmk -pdf MLS.tex
+
+      - name: Build HTML
+        run: |
+          latexml MLS.tex --includestyles --path=media --dest MLS.xml
+          latexmlpost MLS.xml -format html -pmml --splitat=chapter --splitnaming=labelrelative --navigationtoc=context --css=css/MLS.css --css=css/MLS-navbar-left.css --dest index.html
+          .scripts/patch-viewport.sh
+          .scripts/patch-body-ios-hover.sh
+
+      - name: Verify symbolic links work
+        run: |
+          broken=$(find . -type l -xtype l)
+          if [ -n "$broken" ]; then
+            echo "::error::Broken symbolic links:"
+            echo "$broken"
+            exit 1
+          fi
+
+      - name: Pack HTML
+        run: tar czf MLS.tar.gz *.html *.css media/ css/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MLS-pdf
+          path: MLS.pdf
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MLS-html
+          path: MLS.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [checks, build]
+    if: >-
+      github.event_name == 'push' &&
+      vars.PUBLISH_SPECIFICATION == 'true' &&
+      (github.ref == 'refs/heads/master' ||
+       startsWith(github.ref, 'refs/heads/maint/') ||
+       startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: modelica/specification.modelica.org
+          ssh-key: ${{ secrets.SPECIFICATION_SITE_DEPLOY_KEY }}
+          path: site-repo
+          fetch-depth: 1
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Unpack build
+        run: |
+          mkdir site-build
+          tar xzf artifacts/MLS-html/MLS.tar.gz -C site-build
+          cp artifacts/MLS-pdf/MLS.pdf site-build/
+
+      # Jenkins stage 'index': the landing page with the version table from
+      # README.md, only rebuilt from master.
+      - uses: actions/setup-python@v5
+        if: github.ref == 'refs/heads/master'
+        with:
+          python-version: '3.x'
+
+      - name: Generate landing page
+        if: github.ref == 'refs/heads/master'
+        run: |
+          pip install markdown
+          python3 .CI/index.py   # reads README.md, writes index.html
+
+      - name: Publish to specification.modelica.org/${{ github.ref_name }}
+        run: |
+          landing=
+          if [ -f index.html ]; then landing=index.html; fi
+          .CI/publish.sh site-repo site-build "$GITHUB_REF_NAME" $landing
