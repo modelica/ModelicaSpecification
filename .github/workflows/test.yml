@@ -1,0 +1,37 @@
+# Checks and builds the specification for pull requests.
+#
+# The PDF and HTML are available as the artifacts MLS-pdf and MLS-html on the
+# run's summary page.
+
+name: Test
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find files with trailing whitespace
+        run: |
+          if grep -n '[[:blank:]]$' *.tex chapters/*.tex; then
+            echo "::error::The lines above end in whitespace."
+            exit 1
+          fi
+
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      name: MLS
