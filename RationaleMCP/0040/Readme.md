@@ -1,8 +1,7 @@
-Modelica Change Proposal MCP-0040
-ExternalObject Alias
+# Modelica Change Proposal MCP-0040</br>ExternalObject Aliasing
 Martin Otter
-(In Development)
---
+
+**(In Development)**
 
 # Summary
 Allowing alias equations on external objects. (Especially with connect equations.)
