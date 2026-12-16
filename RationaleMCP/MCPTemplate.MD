@@ -1,8 +1,7 @@
-Modelica Change Proposal MCP-00XX
-Short Description
+# Modelica Change Proposal MCP-00XX</br> Short Description
 Authors
-(In Development)
---
+
+**(In Development)**
 
 # Summary
 Short description of the motivation and central idea of the proposal in 5 to 10 lines.
@@ -12,6 +11,7 @@ Short description of the motivation and central idea of the proposal in 5 to 10 
 | --- | --- |
 | 2015-Dec-01 | Stefan Vorkoetter. Prepared document based on ticket #1234 |
 | 2018-12-13 | Hans Olsson. Converted from HTML to GFM and removed spec-change document. |
+| 2026-12-16 | Hans Olsson and Henrik Tidefelt, based on comments in #3988|
 
 # Contributor License Agreement
 All authors of this MCP or their organizations have signed the "Modelica Contributor License Agreement".
